@@ -1,187 +1,163 @@
 # AI Providers
 
-Jarvis supports five AI backends. You can configure multiple providers and Jarvis will automatically failover between them if one is unavailable or out of credits.
+Jarvis speaks to five backends: **Ollama** (local, free), **Claude**,
+**OpenAI**, **Grok** and **Gemini**. Configure as many as you like; he routes
+between them and fails over when one is unavailable.
+
+Nothing here needs the config file. `/jarvis bell` → **Admin → AI setup** does
+all of it, and so does `/jarvis ai`.
 
 ---
 
-## Choosing a Provider
+## Setting one up
 
-Set `ai.provider` in `config.yml`:
+**From the menu.** Ring the bell, **Admin → AI setup**. A row of providers:
+right-click toggles one on or off, left-click opens its page. There you set the
+key or the address, choose the model — picked from what your Ollama server
+actually offers, or typed — and run a test that goes past the routing to the
+provider itself. A key typed here is captured from chat without being shown or
+written to the chat log.
 
-| Value | Behavior |
-|---|---|
-| `auto` | Tries providers in `provider-priority` order until one succeeds |
-| `openai` | Use OpenAI exclusively |
-| `claude` | Use Anthropic Claude exclusively |
-| `grok` | Use xAI Grok exclusively |
-| `gemini` | Use Google Gemini exclusively |
-| `ollama` | Use local Ollama exclusively |
+**From the console.**
 
-**Recommended:** Keep `auto` and fill in the API keys for the providers you have. This gives you automatic failover.
+```
+/jarvis ai                          which providers are on, and their health
+/jarvis ai enable claude
+/jarvis ai key claude sk-ant-...
+/jarvis ai endpoint ollama http://your-box:11434
+/jarvis ai models                   what your Ollama server has pulled
+/jarvis ai model ollama qwen2.5:7b
+/jarvis ai test claude
+```
+
+Both take effect at once. No restart.
 
 ---
 
-## OpenAI
+## Tiered routing
 
-1. Get an API key at [platform.openai.com/api-keys](https://platform.openai.com/api-keys)
-2. Add to config:
+Jarvis sorts work into two tiers and sends them different ways:
+
+| Tier | What it is | Goes to |
+|---|---|---|
+| **Light** | Chat intents, banter — frequent, small | **Ollama first**, cloud as fallback |
+| **Heavy** | Build planning — rare, large | **Cloud first**, Ollama as fallback |
+
+That is the point of the design: the thing you do a hundred times an hour is
+free and local, and the thing you do twice an evening gets the better model.
 
 ```yaml
 ai:
-  openai:
-    api-key: "sk-..."
-    model: gpt-4o-mini    # Recommended for cost efficiency
-    timeout-seconds: 30
+  provider: auto
+  provider-priority: [ollama, claude, openai, grok, gemini]
+  light-timeout-seconds: 5      # a slow local box falls through quickly
+  heavy-timeout-seconds: 240    # a build runs to thousands of tokens
+  # routing:
+  #   light: [ollama, claude]
+  #   heavy: [claude, ollama]
 ```
 
-**Recommended models:**
-- `gpt-4o-mini` — fast and cheap, good for most commands
-- `gpt-4o` — more capable, higher cost
-- `gpt-4-turbo` — previous generation, still capable
+Setting `ai.provider` to a single provider name uses that one exclusively.
+
+A provider that fails goes on an exponential cooldown up to five minutes, so a
+box with no Ollama installed costs the next caller nothing. Providers with no
+API key are skipped, Ollama excepted.
 
 ---
 
-## Anthropic Claude
+## Ollama, local and free
 
-1. Get an API key at [console.anthropic.com](https://console.anthropic.com)
-2. Add to config:
-
-```yaml
-ai:
-  claude:
-    api-key: "sk-ant-..."
-    model: claude-sonnet-4-20250514
-    timeout-seconds: 30
-```
-
-**Recommended models:**
-- `claude-sonnet-4-20250514` — excellent balance of speed and capability
-- `claude-haiku-4-5-20251001` — fastest and cheapest Claude model
-
----
-
-## xAI Grok
-
-1. Get an API key at [console.x.ai](https://console.x.ai)
-2. Add to config:
-
-```yaml
-ai:
-  grok:
-    api-key: "..."
-    model: grok-4
-    timeout-seconds: 30
-```
-
----
-
-## Google Gemini
-
-1. Get an API key at [aistudio.google.com](https://aistudio.google.com/app/apikey)
-2. Add to config:
-
-```yaml
-ai:
-  gemini:
-    api-key: "..."
-    model: gemini-1.5-flash    # fast and free-tier eligible
-    timeout-seconds: 30
-```
-
-**Recommended models:**
-- `gemini-1.5-flash` — fast, generous free tier
-- `gemini-1.5-pro` — more capable, higher cost
-
----
-
-## Local Ollama (No API Key Required)
-
-Ollama lets you run AI models entirely on your own machine — no API costs, no internet dependency.
-
-### Setup
-
-1. Install Ollama: [ollama.com/download](https://ollama.com/download)
-2. Pull a model:
+1. Install [Ollama](https://ollama.com/download) on any machine on your
+   network.
+2. Pull a model. Small instruction-following models handle chat parsing well:
 
 ```bash
-ollama pull mistral        # recommended baseline
-ollama pull llama3         # larger, more capable
-ollama pull phi3           # small and fast
+ollama pull qwen2.5:7b
+ollama pull mistral
+ollama pull nomic-embed-text     # for experience memory; recommended
 ```
 
-3. Confirm it's running:
-
-```bash
-ollama list
-curl http://localhost:11434/api/tags
-```
-
-4. Configure Jarvis:
+3. Point Jarvis at it: **Admin → AI setup → Ollama**, or
+   `/jarvis ai endpoint ollama http://your-box:11434`.
 
 ```yaml
 ai:
   ollama:
     endpoint: "http://localhost:11434"
-    model: mistral
+    model: qwen2.5:7b
     keep-alive: "5m"
-    timeout-seconds: 60    # local models can be slower; increase if needed
+    timeout-seconds: 60
 ```
 
-> **Note:** If your Ollama instance is on a different machine than your Minecraft server, replace `localhost` with that machine's IP or hostname.
+`keep-alive` holds the model in VRAM between requests, which is most of the
+difference between a snappy butler and a thoughtful one.
 
-### Tips for Ollama
+### Running only Ollama
 
-- Larger models (llama3, mixtral) give better results but are slower
-- Increase `timeout-seconds` to 120+ if responses time out
-- `keep-alive: "5m"` keeps the model loaded in GPU VRAM between requests
+Fully supported, and Jarvis enters a **reduced mode**: constrained JSON
+parsing that small models handle reliably, schematic-based building instead of
+freeform AI designs on Paper, and risky console actions refused unless
+`ai.reduced-mode.allow-risky-actions` is on.
 
 ---
 
-## Multi-Provider Failover
+## The cloud providers
 
-When `ai.provider` is set to `auto`, Jarvis tries each provider in `provider-priority` order:
+Keys are set from the menu or with `/jarvis ai key <provider> <key>`.
+
+**Claude** — [console.anthropic.com](https://console.anthropic.com)
 
 ```yaml
 ai:
-  provider: auto
-  provider-priority: [claude, openai, grok, gemini, ollama]
+  claude:
+    model: claude-haiku-4-5       # the sane default: cheapest, fastest
+    # claude-sonnet-5             stronger, mid cost
+    # claude-opus-5               most capable, most expensive
 ```
 
-If Claude fails (network error, quota exceeded, invalid key), Jarvis automatically retries with OpenAI, then Grok, and so on. Providers with empty or missing API keys are skipped.
+Model ids are complete as written; do not append a date.
 
----
-
-## Testing Your API Key
-
-If Jarvis isn't responding to AI commands, you can verify your API key works with curl. For OpenAI:
-
-```bash
-curl https://api.openai.com/v1/models \
-  -H "Authorization: Bearer sk-..."
-```
-
-For Claude:
-
-```bash
-curl https://api.anthropic.com/v1/messages \
-  -H "x-api-key: sk-ant-..." \
-  -H "anthropic-version: 2023-06-01" \
-  -H "content-type: application/json" \
-  -d '{"model":"claude-haiku-4-5-20251001","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}'
-```
-
-A valid response means the key works. If you get a 401 or 403, the key is invalid or lacks permissions.
-
----
-
-## Caching
-
-Jarvis can cache AI responses to reduce API costs:
+**OpenAI** — [platform.openai.com](https://platform.openai.com/api-keys)
 
 ```yaml
-performance:
-  cache-ai-responses: true
-  cache-duration: 3600    # seconds — 1 hour
+ai:
+  openai:
+    model: gpt-5.6-terra          # balanced (default)
+    # gpt-5.6-luna                cost-optimised, good for busy servers
+    # gpt-5.6-sol                 flagship
 ```
 
-Identical prompts within the cache window return the cached response without hitting the API. Useful on busy servers.
+**Grok** — [console.x.ai](https://console.x.ai) ·
+**Gemini** — [aistudio.google.com](https://aistudio.google.com/app/apikey)
+
+Because a server parsing every chat line makes a great many calls, the cheap
+fast model is the right default everywhere. Reach for the big one only for
+building.
+
+---
+
+## Checking it works
+
+```
+/jarvis ai            provider health, models, cooldowns
+/jarvis ai test claude
+/jarvis debug         provider, model, memory and subsystem status
+```
+
+`/jarvis ai test` sends one small request straight to that provider, past the
+routing, so a failure tells you about the key rather than the fallback chain.
+
+---
+
+## Experience memory
+
+He remembers builds that went well and retrieves them when you ask for
+something similar, matching on what you asked *and* where you were standing.
+With `nomic-embed-text` pulled on your Ollama box the matching is semantic;
+without it, memory still works on a weaker keyword path.
+
+```yaml
+memory:
+  enabled: true
+  embedding-model: nomic-embed-text
+```

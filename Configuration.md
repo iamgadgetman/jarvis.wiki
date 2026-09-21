@@ -1,200 +1,108 @@
 # Configuration
 
-All configuration lives in `plugins/Jarvis/config.yml`. The file is auto-generated on first run with defaults. Stop the server before editing, then restart for changes to take effect.
+The config lives at `plugins/Jarvis/config.yml` on Paper and
+`config/jarvis/config.yml` on Fabric and NeoForge. It is written on first run,
+fully commented, and the comments explain the reasoning as well as the values.
+**That file is the reference**; this page is the map.
+
+Most of it never needs touching. The AI and voice sections are editable from
+the bell menu and the console, and writes from there keep the file's comments.
+`/jarvis reload` re-reads it without a restart.
 
 ---
 
-## AI Settings
+## The sections
 
-```yaml
-ai:
-  # Which provider to use.
-  # "auto" tries providers in provider-priority order until one succeeds.
-  provider: auto
-
-  # Order to try providers when provider is "auto"
-  provider-priority: [claude, openai, grok, gemini, ollama]
-
-  openai:
-    api-key: ""
-    model: gpt-4o-mini       # or gpt-4o, gpt-4-turbo, etc.
-    timeout-seconds: 30
-
-  claude:
-    api-key: ""
-    model: claude-sonnet-4-20250514
-    timeout-seconds: 30
-
-  grok:
-    api-key: ""
-    model: grok-4
-    timeout-seconds: 30
-
-  gemini:
-    api-key: ""
-    model: gemini-1.5-flash
-    timeout-seconds: 30
-
-  ollama:
-    endpoint: "http://localhost:11434"
-    model: mistral             # any model you have pulled locally
-    keep-alive: "5m"
-    timeout-seconds: 60        # local models can be slow; increase if needed
-```
-
-See [AI Providers](AI-Providers) for API key setup per provider.
+| Section | What is in it |
+|---|---|
+| `ai` | Providers, keys, models, tiered routing, timeouts — see [AI Providers](AI-Providers) |
+| `memory` | Experience memory and the embedding model |
+| `schematics` | The library folder and matching, Paper only |
+| `self-explain` | What he says when a task fails |
+| `mining` | Ore priority, vein mining, hazards, branch-mine layout |
+| `combat` | Stances, leash range, callouts |
+| `build` | Freeform building limits and undo |
+| `progression` | The service ladder — see [Progression](Progression) |
+| `ui` | The bell, menus, chat formatting |
+| `voice` | Listening and speaking — see [Voice](Voice) |
+| `natural-language` | Chat parsing, prefix, cooldown |
+| `databases` | Which database file to use |
+| `features` | Feature switches for whole subsystems |
+| `performance` | Caching, tick budgets |
+| `defender` | Threat response |
+| `steward` | Briefings and standing duties |
+| `portals` | Portal sighting and memory |
+| `farming`, `lighting` | Groundskeeping tuning |
 
 ---
 
-## NPC Settings
+## The ones worth knowing
 
-```yaml
-npc:
-  name: "Jarvis"               # Display name above the NPC
-  skin: "Dinnerbone"           # Skin copied from this player's username
-  follow-distance: 3.0         # Blocks behind player Jarvis walks
-  teleport-distance: 20.0      # If further than this, Jarvis teleports to catch up
-```
-
----
-
-## Mining Settings
-
-```yaml
-mining:
-  search-radius: 16            # Block radius to scan for ores
-  move-speed: 0.25             # NPC movement speed (default Citizens speed)
-  reach-distance: 4.5          # How close Jarvis must be to mine a block
-  max-depth-below-start: 10    # How far below start Y Jarvis will venture
-  hard-bedrock-limit: 10       # Won't mine below Y=10
-
-  climb-height-threshold: 2    # Height difference before using dirt pillar
-  max-pillar-height: 8         # Max pillar blocks placed to climb
-  use-dirt-pillars: true       # Enable dirt pillar climbing
-
-  enable-vein-mining: true     # Mine connected ore blocks in a vein
-  max-vein-size: 64            # Max blocks in a single vein
-
-  enable-branch-mining: false  # Experimental branch-mining pattern
-  place-torches: false         # Auto-place torches while mining
-  torch-spacing: 8             # Blocks between auto-placed torches
-
-  avoid-lava: true             # Skip ore blocks adjacent to lava
-  avoid-water: true            # Skip ore blocks adjacent to water
-
-  stuck-recovery:
-    teleport-threshold: 60     # Ticks without progress before teleporting back (60 = 3s)
-
-  auto-return-threshold: 90    # % inventory full before returning to player
-
-  debug: false                 # Log detailed mining state to console
-```
-
----
-
-## Natural Language Settings
+**Natural language.** On a busy server, make him answer only when addressed:
 
 ```yaml
 natural-language:
   enabled: true
-  prefix: "jarvis"             # Keyword that triggers Jarvis in chat
-  require-prefix: false        # If true, only messages starting with "jarvis" are processed
-  cooldown-ms: 2000            # Milliseconds between player NL requests
+  prefix: "jarvis"
+  require-prefix: false     # true on a 50+ player server
+  cooldown-ms: 2000
 ```
 
----
-
-## Butler Events
-
-```yaml
-butler:
-  auto-greet: true             # AI-generated welcome message on player join
-  death-commentary: true       # Jarvis comments on player deaths
-  tps-warn-threshold: 18.0     # Warn admins in-game if TPS drops below this
-```
-
----
-
-## Confirmation Settings
-
-```yaml
-confirmation:
-  timeout-seconds: 30          # Seconds before a pending /jarvis confirm expires
-```
-
----
-
-## Discord Integration
-
-```yaml
-discord:
-  webhook-url: ""              # Paste your Discord webhook URL here for discord_broadcast
-```
-
----
-
-## Building Settings
-
-```yaml
-build:
-  blocks-per-tick: 50          # How many blocks are placed per server tick
-  enable-undo: true            # Allow /jarvis undo after a build
-  undo-timeout: 300            # Seconds until undo history expires
-  max-ai-blocks: 5000          # Max blocks an AI-generated build can place
-```
-
----
-
-## Quest Settings
-
-```yaml
-quests:
-  enabled: true
-  max-active-per-player: 3     # Concurrent quests per player
-  reward-multiplier: 1.0       # Scale all quest rewards (e.g. 2.0 = double rewards)
-  scale-to-level: true         # Scale quest difficulty to player XP level
-```
-
----
-
-## Performance Settings
-
-```yaml
-performance:
-  max-concurrent-builds: 5     # Max simultaneous AI builds running at once
-  max-concurrent-ai-calls: 10  # Max simultaneous AI API requests
-  cache-ai-responses: true     # Cache identical prompts to reduce API calls
-  cache-duration: 3600         # Seconds to keep cached responses
-```
-
----
-
-## Feature Flags
+**Features.** Whole subsystems, off in one line:
 
 ```yaml
 features:
-  npc-system: true             # Enable the NPC companion
-  building-system: true        # Enable AI building and schematic pasting
-  quest-system: true           # Enable the quest system
-  schematic-system: true       # Enable WorldEdit schematic commands
-  multi-npc: false             # (Experimental) Allow multiple Jarvis NPCs
-  voice-commands: false        # (Experimental) Voice command support
+  npc-system: true
+  building-system: true
+  schematic-system: true
+  voice-commands: false
+```
+
+**Reduced mode.** On an Ollama-only server, risky console and permission
+actions are refused unless you opt in:
+
+```yaml
+ai:
+  reduced-mode:
+    allow-risky-actions: false
+```
+
+**Token logging.** To see what builds actually cost:
+
+```yaml
+ai:
+  log-usage: true
+```
+
+which prints a line per call, tagged with tier and provider:
+
+```
+AI usage [HEAVY/claude] in=1834 out=7074 cache_write=0 cache_read=0
 ```
 
 ---
 
-## databases.yml
+## Editing it
 
-This file controls the SQLite connection pool and is rarely edited:
+Three ways, and they agree:
 
-```yaml
-database:
-  type: sqlite
-  file: database.db
-  pool:
-    maximum-pool-size: 10
-    minimum-idle: 2
-    connection-timeout: 30000
-    idle-timeout: 600000
-    max-lifetime: 1800000
-```
+1. **The bell menu.** Admin → AI setup or Voice setup. No restart.
+2. **The console.** `/jarvis ai ...` and `/jarvis voice ...`. No restart.
+3. **The file.** Edit, then `/jarvis reload`.
+
+A value changed from the menu or the console is written into the existing
+text, so your comments and layout survive. New keys added by an upgrade appear
+with their own comments; your settings are kept.
+
+---
+
+## Where the data lives
+
+| File | What it holds |
+|---|---|
+| `config.yml` | Everything above |
+| `databases.yml` | Which database to use; rarely edited |
+| `jarvis.db` | Service records, memory, duties, requests |
+| `data.yml` | Homes, deposit chests, portal sightings, patrol routes |
+| `models/` | Speech models, once voice has been turned on |
+| `schematics/` | The library, Paper only |

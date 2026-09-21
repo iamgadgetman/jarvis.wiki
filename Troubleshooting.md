@@ -1,165 +1,111 @@
 # Troubleshooting
 
----
-
-## Plugin Won't Load
-
-### "Citizens not found. Disabling plugin."
-Citizens is a hard dependency. The plugin will not load without it.
-
-**Fix:**
-1. Download Citizens from [SpigotMC](https://www.spigotmc.org/resources/citizens.13811/) or [ci.citizensnpcs.co](https://ci.citizensnpcs.co/job/citizens2/)
-2. Place `Citizens.jar` in `plugins/`
-3. Restart
-
-### "Could not load 'plugins/jarvis-X.X.X.jar'"
-Java version mismatch or corrupt JAR.
-
-**Fix:**
-- Confirm you're running Java 17+: `java -version`
-- Re-download the JAR from the releases page
-- Confirm Paper/Purpur 1.21+ is being used (Spigot may have compatibility issues)
+`/jarvis debug` and `/jarvis ai` answer most questions about what is running
+and which provider is being used. `/jarvis voice` does the same for voice.
 
 ---
 
-## Jarvis Won't Respond to AI Commands
+## It will not load
 
-### Jarvis ignores chat messages
-Check `natural-language.enabled: true` in config. Also check `require-prefix` — if it's `true`, messages must start with "jarvis".
+**"Citizens not found"** (Paper) — Citizens is a hard dependency. Install it
+from [ci.citizensnpcs.co](https://ci.citizensnpcs.co/job/citizens2/) and
+restart. Citizens supports the latest patch of each Minecraft line, so "1.21"
+support means 1.21.11; older 1.21.x servers should update.
 
-### "AI not configured" or no response
-1. Open `plugins/Jarvis/config.yml`
-2. Verify your API key is filled in under the correct provider section
-3. Confirm `ai.provider` is set to `auto` or the provider you configured
+**"Unsupported class file major version" or the jar is ignored** — a Java
+mismatch. Paper on 1.21.x wants Java 21; every 26.x server and both mods want
+Java 25. Check with `java -version`.
 
-### AI responds slowly or times out
-- Increase `timeout-seconds` for that provider
-- For Ollama: increase to 120+ seconds for large local models
-- Check if your server can reach the API endpoint (firewalls, outbound HTTPS)
+**Two Jarvis jars loaded** — the Paper file is now
+`jarvis-paper-<version>.jar`. Delete any older `jarvis-<version>.jar` from
+`plugins/`.
 
-### Test your API key manually
-OpenAI:
-```bash
-curl https://api.openai.com/v1/models -H "Authorization: Bearer sk-..."
-```
-Claude:
-```bash
-curl https://api.anthropic.com/v1/messages \
-  -H "x-api-key: sk-ant-..." \
-  -H "anthropic-version: 2023-06-01" \
-  -H "content-type: application/json" \
-  -d '{"model":"claude-haiku-4-5-20251001","max_tokens":10,"messages":[{"role":"user","content":"hi"}]}'
-```
-A 200 response means the key is valid.
+**The mod does not appear** — Fabric needs Fabric API alongside it. Both mods
+need Minecraft 26.3.
 
 ---
 
-## NPC Issues
+## He does not understand chat
 
-### Right-click menu doesn't open
-This was fixed in v0.0.9 (switched to `NPCRightClickEvent`). Update to v0.0.9+.
+Run `/jarvis ai`. It shows which providers are enabled, their models, and
+whether any is on cooldown after failing.
 
-### Jarvis won't summon
-- Check Citizens is working: `/npc list`
-- Check you have `jarvis.use` permission
-- Check for errors in console when running `/jarvis summon`
+- **No provider configured** — bell menu, **Admin → AI setup**, or
+  `/jarvis ai key <provider> <key>`.
+- **A key that does not work** — `/jarvis ai test <provider>` sends one small
+  request straight to it, past the routing, so the error is about the key
+  rather than the fallback chain.
+- **Ollama unreachable** — `/jarvis ai endpoint ollama http://your-box:11434`,
+  and check the port is open from the game server. A failed provider goes on
+  an exponential cooldown up to five minutes.
+- **He answers only sometimes** — `natural-language.require-prefix` may be on,
+  in which case he wants his name first. `cooldown-ms` also rate-limits chat
+  parsing.
 
-### Jarvis teleports randomly or disappears
-This is expected behavior — Jarvis teleports to catch up when he gets too far from you, or teleports back when stuck. Adjust:
-```yaml
-npc:
-  teleport-distance: 20.0       # Increase to let him wander further before teleporting
-mining:
-  stuck-recovery:
-    teleport-threshold: 120     # Give more time before stuck-recovery triggers
-```
+## Builds fail or come out wrong
 
----
+- **"Failed to generate build plan"** — usually the model's reply was cut
+  short. Build planning uses the heavy tier with a long timeout
+  (`ai.heavy-timeout-seconds`, 240 by default); a small local model may still
+  struggle, so try a cloud provider for building.
+- **Something is missing from the build** — `/jarvis build undo` reverts it.
+  Unknown block ids are dropped and named in one warning line in the log.
+- **No schematic commands** — that needs WorldEdit, and is Paper only.
 
-## Mining Issues
+## Voice
 
-### Jarvis doesn't find any ores
-1. Enable debug mode: `mining.debug: true`, restart, and check console logs
-2. Make sure there are ores within `search-radius` blocks
-3. Check `hard-bedrock-limit` — Jarvis won't mine below this Y level
+**He does not hear you** — `/jarvis voice` reports every link: whether Simple
+Voice Chat took the plugin, whether its voice server is up, whether voice is
+enabled, the gate in force, when the last packet arrived, and whether the
+engine is ready.
 
-### Jarvis gets stuck while mining
-Stuck recovery should auto-teleport him back within `stuck-recovery.teleport-threshold` ticks (default 60 = 3 seconds). If it's not working:
-- Lower the threshold: `teleport-threshold: 30`
-- Enable debug logging to see what state he's in
+**"A singleplayer world has none until it is opened to LAN"** — press Escape,
+**Open to LAN**, or type `/publish`. Each time you open the world.
 
-### Jarvis picks up cobblestone / dirt
-Fixed in v0.0.9. Update to the latest version. The inventory filter now only keeps actual ore drops.
+**"Speech models could not be fetched"** — the server cannot reach
+huggingface.co. The log names the three files and where to put them; or set
+`voice.models-source` to a mirror. See [Voice](Voice).
 
-### Mining is too slow / Jarvis moves sluggishly
-Try increasing move speed (Citizens pathfinding speed):
-```yaml
-mining:
-  move-speed: 0.35
-```
-Note: Very high speeds can cause pathfinding issues.
+**"libgomp.so.1: cannot open shared object file"** — the image is missing a
+system library. The jar carries libgomp for Linux and falls back to it on its
+own; if the error persists the message names the package
+(`apt install libgomp1`). On Alpine (musl) the bundled libraries cannot load
+at all; use a glibc-based image.
 
----
+**He hears you but takes seconds to answer** — `/jarvis voice` shows which
+stage took the time. "Hearing" is the recogniser: run `/jarvis voice bench`
+and set the thread count it names. "Understanding" is the AI call, which is
+usually the answer: a smaller Ollama model, or Claude.
 
-## Building Issues
+**He was working and stopped hearing you** — if `voice.engine` is `server` and
+that server went away, he now says so in chat. `/jarvis voice engine embedded`
+needs no server at all.
 
-### "WorldEdit not found"
-Install WorldEdit 7.3+ and restart. WorldEdit is required for the building and schematic system.
+## Performance
 
-### Schematic not found after adding .schem file
-Run `/jarvis schematics scan` to reload the schematic index without restarting, then try again with a partial name.
+- **Ore scans and portal sweeps** run off the main thread on chunk snapshots
+  and should cost no TPS. If they do, `mining.debug: true` logs every step.
+- **Busy servers** — `natural-language.require-prefix: true` so he only parses
+  chat aimed at him.
+- **What builds cost** — `ai.log-usage: true` prints token counts per call,
+  tagged with tier and provider.
+- **He cannot see into unloaded chunks**, and no plugin can without forcing
+  terrain to load. A sweep reaches about as far as you can see, which is why
+  he says "none nearby" rather than "there are none".
 
-### Build is cancelled — protected region
-WorldGuard is blocking building in that area. Move to an unprotected region, or temporarily remove the WorldGuard restriction.
+## Getting the file right
 
-### AI-generated build looks wrong or incomplete
-- Use more specific descriptions: "a 5x7 stone brick house with a wooden plank roof and glass windows" rather than "a house"
-- Very large or complex builds may exceed `max-ai-blocks` — adjust in config
-- Try a different AI model (e.g. switch from flash/mini to a more capable model)
-
----
-
-## Quest Issues
-
-### Quests aren't tracking progress
-- Verify `quests.enabled: true` in config
-- Verify the database file is writable: check file permissions on `plugins/Jarvis/`
-- Check console for database errors on startup
-
-### Quest objectives reset after restart
-This should not happen — progress is persisted in SQLite. If it does:
-- Check disk space: `df -h`
-- Check that no other process is locking `database.db`
+The three release files and what each needs are in
+[Installation & Setup](Installation-and-Setup). If a jar refuses to load, the
+usual cause is the wrong one for that server.
 
 ---
 
-## Database Issues
+## Reporting a bug
 
-### "Database initialization error" in console
-1. Check file permissions on `plugins/Jarvis/` — the server process must be able to write there
-2. Check disk space: `df -h`
-3. If the database is corrupted, stop the server, delete `database.db`, and restart — the DB will be recreated (quest data will be lost)
+Open an [issue](https://github.com/iamgadgetman/jarvis/issues) with:
 
----
-
-## General Debugging
-
-### `/jarvis debug`
-Run this command in-game to get a system status summary:
-- Active AI provider
-- API key status (present / missing)
-- Active NPC count
-- Active task count
-- Subsystem status (building, quests, schematics, etc.)
-
-### Console log filtering
-```bash
-tail -f logs/latest.log | grep "\[Jarvis\]"
-```
-
-### Enable verbose mining logs
-```yaml
-mining:
-  debug: true
-```
-Restart the server, reproduce the issue, then check the log.
+- the output of `/jarvis version` and `/jarvis debug`
+- the platform: Paper, Fabric or NeoForge, and the Minecraft version
+- what you asked him to do and what happened
+- the relevant lines from the server log
